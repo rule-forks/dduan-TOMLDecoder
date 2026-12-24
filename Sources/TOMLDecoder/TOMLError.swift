@@ -1,10 +1,7 @@
-/// An error originated from parsing the TOML document.
-///
-/// This error provides details for invalid values,
-/// or formatting issues in the TOML document.
-/// It comes from the parsing phase.
-/// Read <doc:DeserializingTOML#The-Deserialization-Process> to learn more.
-public struct TOMLError: Error {
+internal import TOML
+internal import Text
+
+public struct TOMLError: Swift.Error {
     let reason: Reason
 
     init(_ reason: Reason) {
@@ -43,105 +40,154 @@ public struct TOMLError: Error {
 extension TOMLError: CustomStringConvertible {
     public var description: String {
         switch reason {
-        case let .arrayOutOfBound(index, bound):
+        case .arrayOutOfBound(let index, let bound):
             "Array index \(index) is out of bounds (0..<\(bound))."
-        case let .badKey(lineNumber):
+
+        case .badKey(let lineNumber):
             "(Line \(lineNumber)) Ill-formed key."
-        case let .expectedHexCharacters(codeUnit, hexCount):
+
+        case .expectedHexCharacters(let codeUnit, let hexCount):
             "Expected \(hexCount) hexadecimal characters after '\(String(UnicodeScalar(codeUnit))).'."
-        case let .illegalEscapeCharacter(codeUnit):
+
+        case .illegalEscapeCharacter(let codeUnit):
             "Illegal escape character '\(String(UnicodeScalar(codeUnit)))'."
-        case let .illegalUCSCode(ucs):
+
+        case .illegalUCSCode(let ucs):
             "Illegal UCS code '\(ucs)'."
-        case let .internalError(lineNumber):
+
+        case .internalError(let lineNumber):
             "(Line \(lineNumber)) Internal error."
-        case let .invalidBool(context, lineNumber):
+
+        case .invalidBool(let context, let lineNumber):
             switch context {
-            case let .string(key):
+            case .string(let key):
                 "(Line \(lineNumber)) Invalid boolean value for key '\(key)'."
-            case let .int(index):
+
+            case .int(let index):
                 "(Line \(lineNumber)) Invalid boolean value for index \(index)."
+
             case .super:
                 "(Line \(lineNumber)) Invalid boolean value for 'super'."
             }
-        case let .invalidCharacter(codeUnit):
+
+        case .invalidCharacter(let codeUnit):
             "Invalid character '\(String(UnicodeScalar(codeUnit)))'."
-        case let .invalidDateTime(lineNumber, reason):
+
+        case .invalidDateTime(let lineNumber, let reason):
             "\(lineNumber.map { "(Line \($0)) " } ?? "")Invalid date-time: \(reason)."
-        case let .invalidDateTime3(context, lineNumber, reason):
+
+        case .invalidDateTime3(let context, let lineNumber, let reason):
             switch context {
-            case let .string(key):
+            case .string(let key):
                 "(Line \(lineNumber)) Invalid date-time value for key '\(key)': \(reason)."
-            case let .int(index):
+
+            case .int(let index):
                 "(Line \(lineNumber)) Invalid date-time value for index \(index)': \(reason)."
+
             case .super:
                 "(Line \(lineNumber)) Invalid date-time value for 'super': \(reason)."
             }
-        case let .invalidDateTimeComponents(components):
+
+        case .invalidDateTimeComponents(let components):
             "Invalid date-time components: \(components)."
-        case let .invalidFloat(context, lineNumber, reason):
+
+        case .invalidFloat(let context, let lineNumber, let reason):
             switch context {
-            case let .string(key):
+            case .string(let key):
                 "(Line \(lineNumber)) Invalid float value for key '\(key)': \(reason)."
-            case let .int(index):
+
+            case .int(let index):
                 "(Line \(lineNumber)) Invalid float value for index \(index)': \(reason)."
+
             case .super:
                 "(Line \(lineNumber)) Invalid float value for 'super': \(reason)."
             }
-        case let .invalidHexCharacters(codeUnit):
+
+        case .invalidHexCharacters(let codeUnit):
             "Invalid hexadecimal characters '\(String(UnicodeScalar(codeUnit)))'."
-        case let .invalidInteger(context, lineNumber, reason):
+
+        case .invalidInteger(let context, let lineNumber, let reason):
             switch context {
-            case let .string(key):
+            case .string(let key):
                 "(Line \(lineNumber)) Invalid integer value for key '\(key)': \(reason)."
-            case let .int(index):
+
+            case .int(let index):
                 "(Line \(lineNumber)) Invalid integer value for index \(index)': \(reason)."
+
             case .super:
                 "(Line \(lineNumber)) Invalid integer value for 'super': \(reason)."
             }
-        case let .invalidNumber(reason):
+
+        case .invalidNumber(let reason):
             "Invalid number: \(reason)."
-        case let .invalidString(context, lineNumber, reason):
+
+        case .invalidString(let context, let lineNumber, let reason):
             switch context {
-            case let .string(key):
+            case .string(let key):
                 "(Line \(lineNumber)) Invalid string value for key '\(key)': \(reason)."
-            case let .int(index):
+
+            case .int(let index):
                 "(Line \(lineNumber)) Invalid string value for index \(index)': \(reason)."
+
             case .super:
                 "(Line \(lineNumber)) Invalid string value for 'super': \(reason)."
             }
+
         case .invalidUTF8:
             "The given data was not valid UTF8."
-        case let .invalidValueInTable(context, lineNumber):
+
+        case .invalidValueInTable(let context, let lineNumber):
             switch context {
-            case let .string(key):
+            case .string(let key):
                 "(Line \(lineNumber)) Invalid value in table for key '\(key)'."
-            case let .int(index):
+
+            case .int(let index):
                 "(Line \(lineNumber)) Invalid value in table for index \(index)."
+
             case .super:
                 "(Line \(lineNumber)) Invalid value in table for 'super'."
             }
-        case let .keyExists(lineNumber):
+
+        case .keyExists(let lineNumber):
             "(Line \(lineNumber)) Key already exists."
-        case let .keyNotFoundInTable(key, expected):
+
+        case .keyNotFoundInTable(let key, let expected):
             "Key '\(key)' not found in table while looking for \(expected)."
+
         case .notReallyCodable:
             "This type is not generally codable. Use TOMLDecoder to decode it as part of a larger Codable."
-        case let .syntax(lineNumber, message):
+
+        case .syntax(let lineNumber, let message):
             "(Line \(lineNumber)) Syntax error: \(message)."
-        case let .typeMismatch(context, lineNumber, expected):
+
+        case .typeMismatch(let context, let lineNumber, let expected):
             switch context {
-            case let .string(key):
+            case .string(let key):
                 "(Line \(lineNumber)) Type mismatch at table key '\(key)': expected \(expected)."
-            case let .int(index):
+
+            case .int(let index):
                 "(Line \(lineNumber)) Type mismatch at array index \(index): expected \(expected)."
+
             case .super:
                 "(Line \(lineNumber)) Type mismatch at 'super': expected \(expected)."
             }
-        case let .typeMismatchInArray(lineNumber, index, expected):
+
+        case .typeMismatchInArray(let lineNumber, let index, let expected):
             "(Line \(lineNumber)) Type mismatch at array index \(index): expected \(expected)."
-        case let .typeMismatchInTable(key, expected):
+
+        case .typeMismatchInTable(let key, let expected):
             "Type mismatch at table key '\(key)': expected \(expected)."
+        }
+    }
+}
+
+extension TOMLError {
+    init(_ error: TOML.Parse.Error) {
+        let lineNumber = Int(error.location.line.underlying)
+        switch error.reason {
+        case .invalidEncoding: self.init(.invalidUTF8)
+        case .duplicateKey: self.init(.keyExists(lineNumber: lineNumber))
+        default: self.init(.syntax(lineNumber: lineNumber, message: error.reason.description))
         }
     }
 }

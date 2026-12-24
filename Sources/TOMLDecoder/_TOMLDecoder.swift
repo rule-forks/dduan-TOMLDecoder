@@ -1,3 +1,5 @@
+internal import Foundation
+
 final class _TOMLDecoder: Decoder {
     enum Container {
         case keyed(TOMLTable)
@@ -9,25 +11,16 @@ final class _TOMLDecoder: Decoder {
     let strategy: TOMLDecoder.Strategy
     let isLenient: Bool
     let userInfo: [CodingUserInfoKey: Any] = [:]
-    var token = Token.empty
-
-    var source: String {
-        switch container {
-        case let .keyed(table):
-            table.source.source
-        case let .unkeyed(array):
-            array.source.source
-        }
-    }
+    var leaf: TOMLLeaf?
 
     func container<Key: CodingKey>(keyedBy _: Key.Type) throws -> KeyedDecodingContainer<Key> {
-        guard case let .keyed(table) = container else {
+        guard case .keyed(let table) = container else {
             throw DecodingError.valueNotFound(
                 KeyedDecodingContainer<Key>.self,
                 DecodingError.Context(
                     codingPath: codingPath,
                     debugDescription:
-                    "Cannot get keyed decoding container -- found \(Swift.type(of: container)) instead."
+                        "Cannot get keyed decoding container -- found \(Swift.type(of: container)) instead."
                 )
             )
         }
@@ -36,13 +29,13 @@ final class _TOMLDecoder: Decoder {
     }
 
     func unkeyedContainer() throws -> any UnkeyedDecodingContainer {
-        guard case let .unkeyed(array) = container else {
+        guard case .unkeyed(let array) = container else {
             throw DecodingError.valueNotFound(
                 (any UnkeyedDecodingContainer).self,
                 DecodingError.Context(
                     codingPath: codingPath,
                     debugDescription:
-                    "Cannot get unkeyed decoding container -- found \(Swift.type(of: container)) instead."
+                        "Cannot get unkeyed decoding container -- found \(Swift.type(of: container)) instead."
                 )
             )
         }
@@ -51,7 +44,7 @@ final class _TOMLDecoder: Decoder {
     }
 
     func singleValueContainer() throws -> any SingleValueDecodingContainer {
-        guard token != .empty else {
+        guard leaf != nil else {
             throw DecodingError.typeMismatch(
                 (any SingleValueDecodingContainer).self,
                 DecodingError.Context(
@@ -71,11 +64,33 @@ final class _TOMLDecoder: Decoder {
     }
 }
 
+extension _TOMLDecoder {
+    func nested(_ container: Container, at key: some CodingKey) -> _TOMLDecoder {
+        _TOMLDecoder(referencing: container, at: codingPath + [key], strategy: strategy, isLenient: isLenient)
+    }
+
+    func date<T: Decodable>(_ type: T.Type) throws -> T? {
+        let date: Any? =
+            switch type {
+            case is Date.Type: try decode(Date.self)
+            case is DateComponents.Type: try decode(DateComponents.self)
+            case is LocalDate.Type: try decode(LocalDate.self)
+            case is LocalTime.Type: try decode(LocalTime.self)
+            case is LocalDateTime.Type: try decode(LocalDateTime.self)
+            case is OffsetDateTime.Type: try decode(OffsetDateTime.self)
+            default: nil
+            }
+        guard let date else { return nil }
+        return date as? T
+    }
+}
+
 extension Double {
     init(from offsetDateTime: OffsetDateTime, strategy: TOMLDecoder.TimeIntervalStrategy) throws {
         switch strategy {
         case .since1970:
             self = offsetDateTime.timeIntervalSince1970
+
         case .since2001:
             self = offsetDateTime.timeIntervalSince2001
         }

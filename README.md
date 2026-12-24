@@ -1,24 +1,51 @@
-# TOMLDecoder
+# dduan-TOMLDecoder
 
-A fast, Swift-native, minimal dependency library
-that fully implements [TOML](https://toml.io/) spec 1.1.0.
+Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
+
+A fork of `dduan/TOMLDecoder`. Not affiliated with `dduan`.
+
+The API of Daniel Duan's [TOMLDecoder](https://github.com/dduan/TOMLDecoder) 0.4.5, over rule.codes.
+
+Code that is written against the original builds against this package when its manifest changes the lines below. The module is still `TOMLDecoder`, and the original's own tests pass against it.
+
+| The original's name | What gives it here |
+|---|---|
+| `TOMLTable`, `TOMLArray` and the reading of text | the reader of rule.codes' [toml](https://github.com/rule-codes/toml), which gives each value its place in the text; a value at fault throws when it is asked for, as in the original |
+| `OffsetDateTime`, `LocalDateTime`, `LocalDate`, `LocalTime` | the original's code, filled from the dates and times of rule.codes' [calendar](https://github.com/rule-codes/calendar) and [ietf-rfc-3339](https://github.com/rule-codes/ietf-rfc-3339) |
+| `TOMLDecoder` with its strategies, `TOMLError` | the original's code: which types a value may become, and with which error, is its own choice |
 
 ```swift
-struct Team: Codable {
-    struct Player: Codable {
-        let id: String
-        let health: Int
-        let joinDate: Date
-    }
+// The original
+.package(url: "https://github.com/dduan/TOMLDecoder", from: "0.4.5")
+.product(name: "TOMLDecoder", package: "TOMLDecoder")
 
-    let players: [Player]
-}
-
-let team = try TOMLDecoder().decode(Team.self, from: tomlData)
+// This fork
+.package(url: "https://github.com/rule-forks/dduan-TOMLDecoder", branch: "main")
+.product(name: "TOMLDecoder", package: "dduan-TOMLDecoder")
 ```
 
-Read the [documentation](https://dduan.github.io/TOMLDecoder/0.4.x/documentation/tomldecoder/) to [get started](https://dduan.github.io/TOMLDecoder/0.4.x/documentation/tomldecoder/gettingstarted).
+On Apple platforms the manifest also declares at least version 27 for each platform it builds for, because this package does:
+
+```swift
+platforms: [.macOS("27.0"), .iOS("27.0")]
+```
+
+SwiftPM names a package by the last part of its URL, so the `package:` name changes in every product the manifest takes from it. A target that takes the original by the name `"TOMLDecoder"` alone also changes to `.product(…)` as above: SwiftPM accepts the short name only where the package has the product's name.
+
+Where another dependency still takes the original, the root package also sets a mirror, with the original's URL exactly as that dependency writes it:
+
+```sh
+swift package config set-mirror --original https://github.com/dduan/TOMLDecoder --mirror https://github.com/rule-forks/dduan-TOMLDecoder
+```
+
+This works for a dependency that writes `.product(name: "TOMLDecoder", package: "TOMLDecoder")`. It does not work for one that writes `"TOMLDecoder"` alone, because SwiftPM then finds no package of that name; that dependency must change its manifest first. Without a mirror SwiftPM refuses two packages with the same module.
+
+Name the branch `main`: there are no version tags until rule.codes' packages have theirs. It builds with Swift 6.4 for Linux and for macOS, iOS, tvOS, watchOS and visionOS 27.
+
+The original's benchmarks, scripts and Bazel files are not here.
+
+No rule.codes package depends on this one.
 
 ## License
 
-MIT. See `LICENSE.md`.
+This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, the tests, the documentation and the code marked above as the original's are the TOMLDecoder contributors', under the MIT licence in `LICENSE-MIT`.
