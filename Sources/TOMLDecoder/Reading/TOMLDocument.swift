@@ -11,129 +11,82 @@ struct TOMLDocument: Equatable, Sendable {
     init(source: String, keyTransform: (@Sendable (String) -> String)?) throws(TOMLError) {
         self.source = source
         lines = Text.Line.Map(scanning: source.utf8.map(Byte.init(bitPattern:)))
-        let table: TOML.Source.Table
         guard !source.utf8.starts(with: [0xEF, 0xBB, 0xBF]) else {
             throw TOMLError(.syntax(lineNumber: 1, message: "invalid or missing key"))
         }
-        do throws(TOML.Parse.Error) {
-            table = try TOML.Parse.source(source, limits: TOML.Limits(bytes: .max, depth: 512)).table
-        } catch {
+        switch Self.table(source, keyTransform: keyTransform) {
+        case .success(let table): try add(table)
+
+        case .failure(let error):
+            if case .success(let earlier) = Self.table(Self.lines(of: source, before: error), keyTransform: keyTransform) { try add(earlier) }
             throw TOMLError(error)
         }
-        _ = try add(table, at: 0, keyTransform: keyTransform)
     }
 }
 
 extension TOMLDocument {
-    private mutating func add(
-        _ table: TOML.Source.Table,
-        at offset: Int,
-        keyTransform: (@Sendable (String) -> String)?
-    ) throws(TOMLError) -> Int {
-        let index = nodes.count
-        nodes.append(TOMLNode(.table(table.definition), offset: offset))
-        try add(table.entries, to: index, keyTransform: keyTransform)
-        return index
+    private static func table(_ source: String, keyTransform: (@Sendable (String) -> String)?) -> Result<TOML.Source.Table, TOML.Parse.Error> {
+        do throws(TOML.Parse.Error) {
+            let read = try TOML.Parse.source(source, limits: TOML.Limits(bytes: .max)) { key, isQuoted in
+                guard let keyTransform, !isQuoted else { return key }
+                return TOML.Key(keyTransform(key.text))
+            }
+            return .success(read.table)
+        } catch {
+            return .failure(error)
+        }
     }
 
-    private mutating func add(
-        _ entries: [TOML.Source.Entry],
-        to index: Int,
-        keyTransform: (@Sendable (String) -> String)?
-    ) throws(TOMLError) {
-        for entry in entries {
-            let offset = Int(bitPattern: entry.range.start)
-            let key = key(of: entry, at: offset, keyTransform: keyTransform)
-            if let held = nodes[index].children[TOML.Key(key)] {
-                try join(entry.item, to: held, at: offset, keyTransform: keyTransform)
+    private static func lines(of source: String, before error: TOML.Parse.Error) -> String {
+        let line = Int(error.location.line.underlying)
+        let whole = source.utf8.split(separator: UInt8(ascii: "\n"), maxSplits: line - 1, omittingEmptySubsequences: false).dropLast()
+        return whole.last.map { String(source[..<$0.endIndex]) } ?? ""
+    }
+
+    private struct Pending {
+        let item: TOML.Source.Item
+        let parent: Int
+        let key: TOML.Key?
+    }
+
+    private mutating func add(_ table: TOML.Source.Table) throws(TOMLError) {
+        nodes.append(TOMLNode(.table(table.definition), offset: 0))
+        var pending: [Pending] = []
+        for entry in table.entries.reversed() { pending.append(Pending(item: entry.item, parent: 0, key: entry.key)) }
+        while let next = pending.popLast() {
+            let index = nodes.count
+            if let key = next.key {
+                nodes[next.parent].keys.append(key.text)
+                nodes[next.parent].children[key] = index
             } else {
-                let child = try add(entry.item, keyTransform: keyTransform)
-                nodes[index].keys.append(key)
-                nodes[index].children[TOML.Key(key)] = child
+                nodes[next.parent].elements.append(index)
+            }
+            let range = Int(bitPattern: next.item.range.start)..<Int(bitPattern: next.item.range.end)
+            nodes.append(TOMLNode(try kind(of: next.item, at: range), offset: range.lowerBound))
+            switch next.item.content {
+            case .table(let table):
+                for entry in table.entries.reversed() { pending.append(Pending(item: entry.item, parent: index, key: entry.key)) }
+
+            case .array(let items):
+                for item in items.reversed() { pending.append(Pending(item: item, parent: index, key: nil)) }
+
+            case .scalar, .fault: break
             }
         }
     }
 
-    private mutating func add(
-        _ item: TOML.Source.Item,
-        keyTransform: (@Sendable (String) -> String)?
-    ) throws(TOMLError) -> Int {
-        let range = Int(bitPattern: item.range.start)..<Int(bitPattern: item.range.end)
+    private func kind(of item: TOML.Source.Item, at range: Range<Int>) throws(TOMLError) -> TOMLNode.Kind {
         switch item.content {
-        case .table(let table):
-            return try add(table, at: range.lowerBound, keyTransform: keyTransform)
-
-        case .array(let items):
-            let index = nodes.count
-            nodes.append(TOMLNode(.array, offset: range.lowerBound))
-            for item in items {
-                let element = try add(item, keyTransform: keyTransform)
-                nodes[index].elements.append(element)
-            }
-            return index
-
-        case .scalar(let value):
-            return add(.success(value), at: range)
+        case .table(let table): return .table(table.definition)
+        case .array: return .array
+        case .scalar(let value): return .leaf(.success(value), range)
 
         case .fault(let reason):
             guard isOneToken(text(range)) else {
-                let lineNumber = lineNumber(at: range.lowerBound)
-                throw TOMLError(.syntax(lineNumber: lineNumber, message: reason.description))
+                throw TOMLError(.syntax(lineNumber: lineNumber(at: range.lowerBound), message: reason.description))
             }
-            return add(.failure(reason), at: range)
+            return .leaf(.failure(reason), range)
         }
-    }
-
-    private mutating func add(
-        _ value: Result<TOML.Value, TOML.Parse.Error.Reason>,
-        at range: Range<Int>
-    ) -> Int {
-        let index = nodes.count
-        nodes.append(TOMLNode(.leaf(value, range), offset: range.lowerBound))
-        return index
-    }
-
-    private func key(
-        of entry: TOML.Source.Entry,
-        at offset: Int,
-        keyTransform: (@Sendable (String) -> String)?
-    ) -> String {
-        let quotes = [UInt8(ascii: "\""), UInt8(ascii: "'")]
-        guard let keyTransform, let first = source.utf8.dropFirst(offset).first, !quotes.contains(first) else {
-            return entry.key.text
-        }
-        return keyTransform(entry.key.text)
-    }
-
-    private mutating func join(
-        _ item: TOML.Source.Item,
-        to index: Int,
-        at offset: Int,
-        keyTransform: (@Sendable (String) -> String)?
-    ) throws(TOMLError) {
-        switch (nodes[index].kind, item.content) {
-        case (.table(let held), .table(let table)):
-            guard held == .implied || table.definition == .implied || (held == .dotted && table.definition == .dotted),
-                held != .inline, table.definition != .inline
-            else { break }
-            if held == .implied { nodes[index].kind = .table(table.definition) }
-            return try add(table.entries, to: index, keyTransform: keyTransform)
-
-        case (.array, .array(let items)) where isTables(index) && isTables(items):
-            for item in items {
-                let element = try add(item, keyTransform: keyTransform)
-                nodes[index].elements.append(element)
-            }
-            return
-
-        case (.array, .table(let table)) where isTables(index) && table.definition == .implied:
-            guard let last = nodes[index].elements.last(where: { nodes[$0].offset < offset }) else { break }
-            return try add(table.entries, to: last, keyTransform: keyTransform)
-
-        default:
-            break
-        }
-        throw TOMLError(.keyExists(lineNumber: lineNumber(at: offset)))
     }
 
     private func isOneToken(_ text: String) -> Bool {
@@ -143,15 +96,6 @@ extension TOMLDocument {
         let number = /(?![0-9]{4}-[0-9]{2}-[0-9]{2})[^A-Za-z_:][^:]*/
         return text.wholeMatch(of: word) != nil || text.wholeMatch(of: moment) != nil
             || text.wholeMatch(of: date) != nil || text.wholeMatch(of: number) != nil
-    }
-
-    private func isTables(_ index: Int) -> Bool {
-        nodes[index].elements.first.map { if case .table(.header) = nodes[$0].kind { true } else { false } } ?? false
-    }
-
-    private func isTables(_ items: [TOML.Source.Item]) -> Bool {
-        guard case .table(let table)? = items.first?.content else { return false }
-        return table.definition == .header
     }
 }
 

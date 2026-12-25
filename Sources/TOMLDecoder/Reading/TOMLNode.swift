@@ -7,7 +7,7 @@ struct TOMLNode: Sendable {
         case leaf(Result<TOML.Value, TOML.Parse.Error.Reason>, Range<Int>)
     }
 
-    var kind: Kind
+    let kind: Kind
     let offset: Int
     var keys: [String] = []
     var children: [TOML.Key: Int] = [:]

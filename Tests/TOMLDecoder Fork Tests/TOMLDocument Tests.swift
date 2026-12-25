@@ -93,6 +93,29 @@ struct `TOMLDocument Tests` {
     }
 
     @Test
+    func `two spellings of one key join when they alternate`() throws {
+        struct Element: Decodable, Equatable {
+            let x: Int
+            let c: [String: Int]?
+        }
+        let decoder = TOMLDecoder(strategy: .init(key: .convertFromSnakeCase))
+        let source = "[[a_b]]\nx = 1\n[aB.c]\ny = 2\n[[a_b]]\nx = 3\n[aB.c]\ny = 4\n"
+        let expected = ["aB": [Element(x: 1, c: ["y": 2]), Element(x: 3, c: ["y": 4])]]
+        #expect(try decoder.decode([String: [Element]].self, from: source) == expected)
+    }
+
+    @Test
+    func `arrays and tables 2500 deep are read`() throws {
+        let depth = 2500
+        var array = try TOMLTable(source: "a = " + String(repeating: "[", count: depth) + "7" + String(repeating: "]", count: depth)).array(forKey: "a")
+        for _ in 1..<depth { array = try array.array(atIndex: 0) }
+        #expect(try array.integer(atIndex: 0) == 7)
+        var table = try TOMLTable(source: String(repeating: "{ a = ", count: depth).dropFirst(2) + "7" + String(repeating: " }", count: depth - 1))
+        for _ in 1..<depth { table = try table.table(forKey: "a") }
+        #expect(try table.integer(forKey: "a") == 7)
+    }
+
+    @Test
     func `a quoted key keeps its name under a strategy`() throws {
         let decoder = TOMLDecoder(strategy: .init(key: .convertFromSnakeCase))
         #expect(try decoder.decode([String: Int].self, from: "\"a_b\" = 1\naB = 2\n") == ["a_b": 1, "aB": 2])

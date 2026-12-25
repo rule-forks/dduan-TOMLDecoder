@@ -46,6 +46,13 @@ The original's benchmarks, scripts and Bazel files are not here.
 
 No rule.codes package depends on this one.
 
+## What differs from TOMLDecoder 0.4.5
+
+- Text that TOML 1.0 forbids and the original accepts is refused here: `[[a]]`, `[[a.b]]` or a longer header that adds to an array or a table written inline, as in `a = [{ b = 1 }]` or `a = { b = 1 }`. A time with a zone and no date, such as `07:32:00Z`, is no value here; the original reads it as a local time when `exactMatch` is false.
+- The words of an error message are others. For a string that is never closed the message names the line where the text ends, and the original the line where the string starts. In text with more than one fault the message can name another fault, with the line of that one. Where the original names line 0 or no line for a string at fault, the line of the value stands here.
+
+No test of the original reaches these differences. `Comparison Tests` gives both the same 4,000 documents from a stated seed and finds no other.
+
 ## License
 
 This package's own code is under AGPL 3.0 only, in `LICENSE`. rule.codes sells a commercial licence for it at https://rule.codes. The names, the tests, the documentation and the code marked above as the original's are the TOMLDecoder contributors', under the MIT licence in `LICENSE-MIT`.

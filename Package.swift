@@ -65,7 +65,8 @@ let package = Package(
         ),
         .testTarget(
             name: "TOMLDecoder Fork Tests",
-            dependencies: [.target(name: "TOMLDecoder")]
+            dependencies: [.target(name: "TOMLDecoder")],
+            exclude: ["Fixtures"]
         ),
     ],
     swiftLanguageModes: [.v6],
