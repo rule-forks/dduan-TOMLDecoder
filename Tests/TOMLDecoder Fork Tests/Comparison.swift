@@ -129,6 +129,17 @@ extension Comparison {
 }
 
 extension Comparison {
+    // Decoding calls itself for each level. The thread of a test has 512 KB of stack on macOS, too little for 600 levels in a debug build.
+    static func digests(of numbers: Range<Int>, from cases: [[UInt8]]) async -> [String] {
+        await withCheckedContinuation { continuation in
+            let thread = Thread {
+                continuation.resume(returning: numbers.map { String(digest(reading(of: document($0, from: cases))), radix: 16) })
+            }
+            thread.stackSize = 64 << 20
+            thread.start()
+        }
+    }
+
     static func reading(of bytes: [UInt8]) -> [String] {
         var read: [String] = []
         switch Result(catching: { try TOMLTable(source: bytes) }) {
