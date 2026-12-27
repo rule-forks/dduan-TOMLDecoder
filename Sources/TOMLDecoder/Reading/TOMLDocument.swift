@@ -1,16 +1,12 @@
-internal import Byte
-internal import Ordinal
 internal import TOML
 internal import Text
 
 struct TOMLDocument: Equatable, Sendable {
     let source: String
-    private let lines: Text.Line.Map
     private(set) var nodes: [TOMLNode] = []
 
     init(source: String, keyTransform: (@Sendable (String) -> String)?) throws(TOMLError) {
         self.source = source
-        lines = Text.Line.Map(scanning: source.utf8.map(Byte.init(bitPattern:)))
         guard !source.utf8.starts(with: [0xEF, 0xBB, 0xBF]) else {
             throw TOMLError(.syntax(lineNumber: 1, message: "invalid or missing key"))
         }
@@ -18,7 +14,11 @@ struct TOMLDocument: Equatable, Sendable {
         case .success(let table): try add(table)
 
         case .failure(let error):
-            if case .success(let earlier) = Self.table(Self.lines(of: source, before: error), keyTransform: keyTransform) { try add(earlier) }
+            if error.location.line.underlying > 1,
+                case .success(let earlier) = Self.table(Self.lines(of: source, before: error), keyTransform: keyTransform)
+            {
+                try add(earlier)
+            }
             throw TOMLError(error)
         }
     }
@@ -106,7 +106,7 @@ extension TOMLDocument {
     }
 
     func lineNumber(at offset: Int) -> Int {
-        Int(lines.line(containing: Text.Position(_unchecked: Ordinal(UInt(offset)))).underlying)
+        1 + source.utf8.prefix(offset).count { $0 == UInt8(ascii: "\n") }
     }
 
     func text(_ range: Range<Int>) -> String {

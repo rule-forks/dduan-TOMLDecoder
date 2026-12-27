@@ -16,10 +16,8 @@ let package = Package(
         .library(name: "TOMLDecoder", targets: ["TOMLDecoder"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/calendar", branch: "main", traits: ["Gregorian"]),
         .package(url: "https://github.com/rule-codes/ietf-rfc-3339", branch: "main"),
-        .package(url: "https://github.com/rule-codes/ordinal", branch: "main"),
         .package(url: "https://github.com/rule-codes/text", branch: "main"),
         .package(url: "https://github.com/rule-codes/time", branch: "main"),
         .package(url: "https://github.com/rule-codes/toml", branch: "main"),
@@ -32,11 +30,9 @@ let package = Package(
         .target(
             name: "TOMLDecoder",
             dependencies: [
-                .product(name: "Byte", package: "byte"),
                 .product(name: "Calendar", package: "calendar"),
                 .product(name: "Calendar Gregorian", package: "calendar"),
                 .product(name: "IETF RFC 3339", package: "ietf-rfc-3339"),
-                .product(name: "Ordinal", package: "ordinal"),
                 .product(name: "Text", package: "text"),
                 .product(name: "Time", package: "time"),
                 .product(name: "TOML", package: "toml"),
