@@ -1,0 +1,3 @@
+# The comparison test reads these as bytes, so every platform checks them out as they are committed.
+Tests/**/*.toml -text
+**/Fixtures/original.txt -text

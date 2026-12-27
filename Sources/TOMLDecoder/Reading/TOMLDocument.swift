@@ -106,7 +106,7 @@ extension TOMLDocument {
     }
 
     func lineNumber(at offset: Int) -> Int {
-        Int(lines.location(for: Text.Position(_unchecked: Ordinal(UInt(offset)))).line.underlying)
+        Int(lines.line(containing: Text.Position(_unchecked: Ordinal(UInt(offset)))).underlying)
     }
 
     func text(_ range: Range<Int>) -> String {
